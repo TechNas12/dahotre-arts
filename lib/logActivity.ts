@@ -13,9 +13,14 @@ export type ActionType =
   | 'CUSTOMER_DELETED'
   | 'EXPENSE_ADDED' 
   | 'EXPENSE_UPDATED' 
-  | 'EXPENSE_DELETED';
+  | 'EXPENSE_DELETED'
+  | 'CATEGORY_ADDED'
+  | 'CATEGORY_UPDATED'
+  | 'CATEGORY_DELETED'
+  | 'CATEGORY_ISOLATED'
+  | 'CATEGORY_DEISOLATED';
 
-export type EntityType = 'order' | 'product' | 'customer' | 'expense';
+export type EntityType = 'order' | 'product' | 'customer' | 'expense' | 'category' | 'setting';
 
 /**
  * Silently logs user activity to the database without throwing errors.

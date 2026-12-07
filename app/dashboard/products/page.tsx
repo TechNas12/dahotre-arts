@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 
 import { Suspense } from "react";
 import { listProducts, listCategories } from "@/app/actions/products";
+import { getIsolatedCategory } from "@/lib/categoryIsolation";
 import { parsePaginationParams } from "@/lib/paginationHelper";
 import ProductsTable from "./ProductsTable";
 
@@ -11,9 +12,10 @@ async function ProductsData({ searchParams }: { searchParams: { [key: string]: s
   const parsedCategoryId = parseInt(searchParams.categoryId || '', 10);
   const categoryId = Number.isNaN(parsedCategoryId) ? undefined : parsedCategoryId;
 
-  const [{ data, totalCount }, categories] = await Promise.all([
+  const [{ data, totalCount }, categories, isolation] = await Promise.all([
     listProducts({ page, pageSize, search, categoryId }),
     listCategories(),
+    getIsolatedCategory(),
   ]);
   
   return (
@@ -25,6 +27,7 @@ async function ProductsData({ searchParams }: { searchParams: { [key: string]: s
       initialPageSize={pageSize}
       initialSearch={search}
       initialCategory={categoryId}
+      isolatedCategory={isolation.isolatedCategoryId ? isolation : null}
     />
   );
 }

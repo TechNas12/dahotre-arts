@@ -37,10 +37,12 @@ export default function POSTerminal({
   initialProducts,
   categories,
   initialCustomers,
+  isolatedCategory,
 }: {
   initialProducts: Product[];
   categories: Category[];
   initialCustomers: Customer[];
+  isolatedCategory?: { isolatedCategoryId: number | null; categoryName: string | null } | null;
 }) {
   const router = useRouter();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -370,6 +372,7 @@ export default function POSTerminal({
           findExactProduct={findExactProduct}
           totalProductsCount={initialProducts.length}
           filteredCount={filteredProducts.length}
+          isolatedCategory={isolatedCategory}
         />
 
         {/* Product Grid / List (Scrollable) */}

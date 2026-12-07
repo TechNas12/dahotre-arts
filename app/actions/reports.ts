@@ -3,6 +3,7 @@
 import { connection } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { getIsolatedCategoryId } from "@/lib/categoryIsolation";
 
 // Helpers
 async function verifyNotStaff() {
@@ -35,10 +36,18 @@ export async function getReportCategories(): Promise<{ id: number; name: string 
     await connection();
   } catch {}
   const adminClient = createAdminClient();
-  const { data, error } = await adminClient
+  const isolatedId = await getIsolatedCategoryId();
+
+  let query = adminClient
     .from("categories")
     .select("id, name")
     .order("name", { ascending: true });
+
+  if (isolatedId) {
+    query = query.eq("id", isolatedId);
+  }
+
+  const { data, error } = await query;
 
   if (error || !data) {
     console.error("Error fetching categories for reports:", error);
@@ -82,7 +91,8 @@ export async function getRevenuePaymentData(from?: string, to?: string, category
   }
 
   let orders = rawOrders || [];
-  const catId = categoryId && categoryId !== "ALL" ? Number(categoryId) : null;
+  const isolatedId = await getIsolatedCategoryId();
+  const catId = isolatedId !== null ? isolatedId : (categoryId && categoryId !== "ALL" ? Number(categoryId) : null);
 
   if (catId !== null) {
     orders = orders.filter((o: any) =>
@@ -262,7 +272,8 @@ export async function getSalesAnalyticsData(from?: string, to?: string, category
   const { data: rawOrders } = await ordersQuery;
 
   let orders = rawOrders || [];
-  const catId = categoryId && categoryId !== "ALL" ? Number(categoryId) : null;
+  const isolatedId = await getIsolatedCategoryId();
+  const catId = isolatedId !== null ? isolatedId : (categoryId && categoryId !== "ALL" ? Number(categoryId) : null);
 
   let totalOrders = 0;
   let totalRevenue = 0;
@@ -484,8 +495,10 @@ export async function getInventoryData(categoryId?: string) {
   ]);
 
   let products = (rawProducts || []) as any[];
-  if (categoryId && categoryId !== "ALL") {
-    const catId = Number(categoryId);
+  const isolatedId = await getIsolatedCategoryId();
+  const catId = isolatedId !== null ? isolatedId : (categoryId && categoryId !== "ALL" ? Number(categoryId) : null);
+
+  if (catId !== null) {
     products = products.filter(p => {
       const cat = Array.isArray(p.category) ? p.category[0] : p.category;
       return p.category_id === catId || cat?.id === catId;
@@ -572,7 +585,8 @@ export async function getCustomerInsightsData(from?: string, to?: string, catego
   ]);
 
   const newCustomers = newCustomersCount || 0;
-  const catId = categoryId && categoryId !== "ALL" ? Number(categoryId) : null;
+  const isolatedId = await getIsolatedCategoryId();
+  const catId = isolatedId !== null ? isolatedId : (categoryId && categoryId !== "ALL" ? Number(categoryId) : null);
 
   let orders = rawOrders || [];
   if (catId !== null) {
@@ -691,7 +705,8 @@ export async function getProfitExpensesData(from?: string, to?: string, category
   ]);
 
   let orders = rawOrders || [];
-  const catId = categoryId && categoryId !== "ALL" ? Number(categoryId) : null;
+  const isolatedId = await getIsolatedCategoryId();
+  const catId = isolatedId !== null ? isolatedId : (categoryId && categoryId !== "ALL" ? Number(categoryId) : null);
 
   let totalRevenue = 0;
   let totalCOGS = 0; // Cost of Goods Sold
@@ -1006,7 +1021,10 @@ export async function getEodReportData(
 
     adminClient
       .from("orders")
-      .select("id, total_amount, status, created_at, payments(amount, payment_mode)")
+      .select(`
+        id, total_amount, status, created_at, payments(amount, payment_mode),
+        items:order_items(id, subtotal, product:products(category_id))
+      `)
       .gte("created_at", prevFromIso)
       .lte("created_at", prevToIso)
   ]);
@@ -1014,13 +1032,20 @@ export async function getEodReportData(
   if (ordersError) console.error("Error fetching EOD orders:", ordersError);
   if (prevOrdersError) console.error("Error fetching Prev Period orders:", prevOrdersError);
 
-  const catId = categoryId && categoryId !== "ALL" ? Number(categoryId) : null;
+  const isolatedId = await getIsolatedCategoryId();
+  const catId = isolatedId !== null ? isolatedId : (categoryId && categoryId !== "ALL" ? Number(categoryId) : null);
 
   let rawOrders = ordersData || [];
   let rawPrevOrders = prevOrdersData || [];
 
   if (catId !== null) {
     rawOrders = rawOrders.filter((o: any) =>
+      o.items?.some((item: any) => {
+        const prod = Array.isArray(item.product) ? item.product[0] : item.product;
+        return prod?.category_id === catId;
+      })
+    );
+    rawPrevOrders = rawPrevOrders.filter((o: any) =>
       o.items?.some((item: any) => {
         const prod = Array.isArray(item.product) ? item.product[0] : item.product;
         return prod?.category_id === catId;
@@ -1263,7 +1288,16 @@ export async function getEodReportData(
 
   rawPrevOrders.forEach((o: any) => {
     if (o.status !== "CANCELLED") {
-      yesterdaySales += Number(o.total_amount) || 0;
+      const orderTotal = catId !== null
+        ? (o.items || [])
+            .filter((item: any) => {
+              const prod = Array.isArray(item.product) ? item.product[0] : item.product;
+              return prod?.category_id === catId;
+            })
+            .reduce((sum: number, it: any) => sum + (Number(it.subtotal) || 0), 0)
+        : (Number(o.total_amount) || 0);
+
+      yesterdaySales += orderTotal;
       yesterdayOrdersCount++;
       (o.payments || []).forEach((p: any) => {
         yesterdayCollected += Number(p.amount) || 0;

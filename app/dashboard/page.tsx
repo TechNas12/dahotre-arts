@@ -3,14 +3,16 @@ import { redirect } from "next/navigation";
 import { DashboardView } from "./components/DashboardView";
 import { Suspense } from "react";
 import { SkeletonLoader } from "./components/SkeletonLoader";
+import { getIsolatedCategory } from "@/lib/categoryIsolation";
 
 export const dynamic = 'force-dynamic';
 
 export default async function DashboardPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [{ data: { user } }, isolation] = await Promise.all([
+    supabase.auth.getUser(),
+    getIsolatedCategory()
+  ]);
 
   if (!user) {
     redirect("/login");
@@ -43,7 +45,7 @@ export default async function DashboardPage() {
         </div>
       </div>
     }>
-      <DashboardView />
+      <DashboardView isolatedCategory={isolation.isolatedCategoryId ? isolation : null} />
     </Suspense>
   );
 }

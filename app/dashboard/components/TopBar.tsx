@@ -1,11 +1,32 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { ChevronRight, Menu, PlusCircle, ShoppingCart } from "lucide-react";
+import { ChevronRight, Menu, PlusCircle, ShoppingCart, Zap } from "lucide-react";
 import Link from "next/link";
 
 export default function TopBar({ onMenuClick }: { onMenuClick: () => void }) {
   const pathname = usePathname();
+  const [isolatedName, setIsolatedName] = useState<string | null>(null);
+
+  useEffect(() => {
+    const readCookie = () => {
+      const match = document.cookie.match(/isolated_category_name=([^;]+)/);
+      if (match) {
+        setIsolatedName(decodeURIComponent(match[1]));
+      } else {
+        const idMatch = document.cookie.match(/isolated_category_id=([^;]+)/);
+        if (idMatch && idMatch[1] !== "NONE" && idMatch[1] !== "") {
+          setIsolatedName("Category Active");
+        } else {
+          setIsolatedName(null);
+        }
+      }
+    };
+    readCookie();
+    const interval = setInterval(readCookie, 4000);
+    return () => clearInterval(interval);
+  }, []);
   
   // Create breadcrumbs based on pathname
   const segments = pathname.split("/").filter(Boolean);
@@ -57,6 +78,17 @@ export default function TopBar({ onMenuClick }: { onMenuClick: () => void }) {
 
       {/* Right Side Quick Actions */}
       <div className="flex items-center gap-2 sm:gap-3">
+        {isolatedName && (
+          <Link
+            href="/dashboard/settings?tab=categories"
+            title="Category Isolation is active. Click to view in Settings."
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-500/10 border border-orange-500/30 text-orange-400 text-xs font-semibold hover:bg-orange-500/20 transition-all cursor-pointer"
+          >
+            <Zap className="w-3.5 h-3.5 fill-orange-400 text-orange-400 animate-pulse shrink-0" />
+            <span className="hidden sm:inline">Isolated:</span>
+            <span className="max-w-[110px] truncate">{isolatedName}</span>
+          </Link>
+        )}
         {!isPosPage && (
           <Link
             href="/dashboard/pos"
