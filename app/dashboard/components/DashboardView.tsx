@@ -20,12 +20,17 @@ import {
   IndianRupee, 
   ArrowUpRight,
   Layers,
-  X
+  X,
+  Zap
 } from "lucide-react";
 import { useRealtimeTable } from "@/lib/supabase/realtime";
 import { LiveBadge } from "./LiveBadge";
 
-export function DashboardView() {
+export function DashboardView({
+  isolatedCategory
+}: {
+  isolatedCategory?: { isolatedCategoryId: number | null; categoryName: string | null } | null;
+} = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -139,6 +144,19 @@ export function DashboardView() {
   return (
     <div className="space-y-6 pb-12 animate-[fadeInUp_0.4s_ease-out_forwards]">
       
+      {/* Category Isolation Banner */}
+      {isolatedCategory?.isolatedCategoryId && (
+        <div className="flex items-center justify-between px-4 sm:px-5 py-3 rounded-2xl bg-orange-500/10 border border-orange-500/30 text-xs text-orange-400">
+          <div className="flex items-center gap-2.5 font-semibold">
+            <Zap className="w-4 h-4 fill-orange-400 shrink-0" />
+            <span>Category Isolation Active: <strong>{isolatedCategory.categoryName}</strong></span>
+          </div>
+          <span className="text-[11px] text-[#A1A1AA] hidden sm:inline">
+            Dashboard metrics, revenue charts, recent orders, and stock are filtered to this category only
+          </span>
+        </div>
+      )}
+
       {/* Header & Date Filter Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#121215] border border-[#222227] rounded-2xl p-4 sm:p-5 shadow-sm">
         <div className="flex items-center gap-3 sm:gap-4 flex-wrap">

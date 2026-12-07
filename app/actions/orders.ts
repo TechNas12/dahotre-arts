@@ -6,6 +6,7 @@ import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 import { logActivity } from "@/lib/logActivity";
 import { searchIndex, deleteDocument, extractForIndex } from "@/lib/opensearch";
 import { indexOrderInOpenSearch } from "@/lib/sync-opensearch";
+import { getIsolatedCategoryId } from "@/lib/categoryIsolation";
 
 async function requireInternalUser(adminClient: any) {
   const supabase = await createClient();
@@ -483,6 +484,31 @@ export async function listOrders(params?: {
     query = query.lte('order_date', params.dateTo);
   }
 
+  // Category Isolation: if active, restrict orders to those containing products in this category
+  const isolatedId = await getIsolatedCategoryId();
+  let isolatedOrderIds: number[] | null = null;
+  if (isolatedId) {
+    const { data: catProds } = await adminClient
+      .from("products")
+      .select("id")
+      .eq("category_id", isolatedId);
+
+    const prodIds = (catProds || []).map((p: any) => p.id);
+    if (prodIds.length === 0) {
+      return { data: [], totalCount: 0 };
+    }
+
+    const { data: catItems } = await adminClient
+      .from("order_items")
+      .select("order_id")
+      .in("product_id", prodIds);
+
+    isolatedOrderIds = Array.from(new Set((catItems || []).map((oi: any) => oi.order_id)));
+    if (isolatedOrderIds.length === 0) {
+      return { data: [], totalCount: 0 };
+    }
+  }
+
   if (params?.search) {
     const searchStr = params.search.trim();
     if (searchStr) {
@@ -572,8 +598,18 @@ export async function listOrders(params?: {
       if (allMatchedIds.size === 0) {
         return { data: [], totalCount: 0 };
       }
-      query = query.in("id", Array.from(allMatchedIds));
+      let finalIds = Array.from(allMatchedIds);
+      if (isolatedOrderIds !== null) {
+        const isoSet = new Set(isolatedOrderIds);
+        finalIds = finalIds.filter((id) => isoSet.has(id));
+        if (finalIds.length === 0) {
+          return { data: [], totalCount: 0 };
+        }
+      }
+      query = query.in("id", finalIds);
     }
+  } else if (isolatedOrderIds !== null) {
+    query = query.in("id", isolatedOrderIds);
   }
 
   const { data, error, count } = await query

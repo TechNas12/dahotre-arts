@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { Bookmark, List, Bell, Sparkles } from "lucide-react";
+import { Bookmark, List, Bell, Sparkles, Zap } from "lucide-react";
 import { Order } from "@/app/actions/orders";
 import {
   BookedProductSummary,
@@ -36,6 +36,7 @@ type BookingsViewProps = {
   initialDateFrom?: string;
   initialDateTo?: string;
   initialPaymentMode: string;
+  isolatedCategory?: { isolatedCategoryId: number | null; categoryName: string | null } | null;
 };
 
 export default function BookingsView({
@@ -52,6 +53,7 @@ export default function BookingsView({
   initialDateFrom,
   initialDateTo,
   initialPaymentMode,
+  isolatedCategory,
 }: BookingsViewProps) {
   const [activeTab, setActiveTab] = useState<"SUMMARY" | "LIST">("SUMMARY");
   const [isPending, setIsPending] = useState(false);
@@ -340,6 +342,19 @@ export default function BookingsView({
 
   return (
     <div className="space-y-4">
+      {/* Category Isolation Banner */}
+      {isolatedCategory?.isolatedCategoryId && (
+        <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-orange-500/10 border border-orange-500/30 text-xs text-orange-400">
+          <div className="flex items-center gap-2 font-semibold">
+            <Zap className="w-4 h-4 fill-orange-400 shrink-0" />
+            <span>Category Isolation Active: <strong>{isolatedCategory.categoryName}</strong></span>
+          </div>
+          <span className="text-[11px] text-[#A1A1AA] hidden sm:inline">
+            Bookings, KPIs, and booked products are scoped to this category only
+          </span>
+        </div>
+      )}
+
       {/* Realtime Toast Banner */}
       {realtimeToast && (
         <div className="bg-orange-500/10 border border-orange-500/30 rounded-xl px-4 py-2.5 flex items-center justify-between animate-fade-in-up text-xs font-semibold text-orange-400">

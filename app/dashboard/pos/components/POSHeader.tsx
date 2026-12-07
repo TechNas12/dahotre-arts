@@ -1,7 +1,7 @@
 "use client";
 
 import { RefObject } from "react";
-import { Search, ScanBarcode, LayoutGrid, List, X } from "lucide-react";
+import { Search, ScanBarcode, LayoutGrid, List, X, Zap } from "lucide-react";
 import { Category, Product } from "@/app/actions/products";
 
 type POSHeaderProps = {
@@ -18,6 +18,7 @@ type POSHeaderProps = {
   findExactProduct: (query: string) => Product | null;
   totalProductsCount: number;
   filteredCount: number;
+  isolatedCategory?: { isolatedCategoryId: number | null; categoryName: string | null } | null;
 };
 
 export default function POSHeader({
@@ -34,6 +35,7 @@ export default function POSHeader({
   findExactProduct,
   totalProductsCount,
   filteredCount,
+  isolatedCategory,
 }: POSHeaderProps) {
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" && searchQuery.trim()) {
@@ -48,6 +50,16 @@ export default function POSHeader({
 
   return (
     <div className="p-3.5 sm:p-4 border-b border-[#222227] bg-[#121215] z-10 space-y-3 shrink-0 rounded-t-2xl">
+      {isolatedCategory?.isolatedCategoryId && (
+        <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-orange-500/10 border border-orange-500/30 text-xs text-orange-400 animate-pulse">
+          <div className="flex items-center gap-2 font-semibold">
+            <Zap className="w-3.5 h-3.5 fill-orange-400 shrink-0" />
+            <span>Isolation Active: {isolatedCategory.categoryName}</span>
+          </div>
+          <span className="text-[11px] text-[#A1A1AA] hidden xs:inline">Only {isolatedCategory.categoryName} products shown</span>
+        </div>
+      )}
+
       {/* Top Search & Layout Switcher */}
       <div className="flex items-center gap-2.5 sm:gap-3">
         {/* Search Bar with Barcode Scanner Indicator */}

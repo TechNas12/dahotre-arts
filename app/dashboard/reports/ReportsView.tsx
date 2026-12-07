@@ -126,7 +126,12 @@ export function ReportsView() {
 
   useEffect(() => {
     setIsMounted(true);
-    getReportCategories().then(setCategories);
+    getReportCategories().then((cats) => {
+      setCategories(cats);
+      if (cats.length === 1) {
+        setSelectedCategory(cats[0].id.toString());
+      }
+    });
   }, []);
 
   // Fetch logic
@@ -2879,6 +2884,19 @@ export function ReportsView() {
 
   return (
     <div className="space-y-6 pb-12 max-w-[1600px] mx-auto">
+      {/* Category Isolation Banner */}
+      {categories.length === 1 && (
+        <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-orange-500/10 border border-orange-500/30 text-xs text-orange-400 print-hide">
+          <div className="flex items-center gap-2 font-semibold">
+            <Sparkles className="w-4 h-4 text-orange-400 shrink-0" />
+            <span>Category Isolation Active: <strong>{categories[0].name}</strong></span>
+          </div>
+          <span className="text-[11px] text-[#A1A1AA] hidden sm:inline">
+            All analytics and reports are strictly isolated to this category
+          </span>
+        </div>
+      )}
+
       {/* Header & Date Filter */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sticky top-0 bg-[#0A0A0A]/90 backdrop-blur pt-2 pb-4 z-10 border-b border-[#1F1F1F] print-hide">
         <div>
@@ -2893,6 +2911,7 @@ export function ReportsView() {
             <select
               className="bg-transparent border-none text-xs text-[#FAFAFA] outline-none cursor-pointer pr-1"
               value={selectedCategory}
+              disabled={categories.length === 1}
               onChange={(e) => {
                 const newCat = e.target.value;
                 setSelectedCategory(newCat);
@@ -2903,7 +2922,9 @@ export function ReportsView() {
               }}
               title="Filter by category"
             >
-              <option value="ALL" className="bg-[#18181C] text-[#FAFAFA]">All Categories</option>
+              {categories.length > 1 && (
+                <option value="ALL" className="bg-[#18181C] text-[#FAFAFA]">All Categories</option>
+              )}
               {categories.map((c) => (
                 <option key={c.id} value={c.id.toString()} className="bg-[#18181C] text-[#FAFAFA]">
                   {c.name}

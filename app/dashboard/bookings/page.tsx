@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 
 import { Suspense } from "react";
 import { listBookedProducts, searchBookingsAction, getBookingsKpiSummary } from "@/app/actions/bookings";
+import { getIsolatedCategory } from "@/lib/categoryIsolation";
 import { parsePaginationParams } from "@/lib/paginationHelper";
 import BookingsView from "./BookingsView";
 
@@ -18,7 +19,8 @@ async function BookingsData({ searchParams }: { searchParams: { [key: string]: s
   const [
     kpiSummary,
     productsSummary,
-    bookingsResult
+    bookingsResult,
+    isolation
   ] = await Promise.all([
     getBookingsKpiSummary(),
     listBookedProducts(),
@@ -32,7 +34,8 @@ async function BookingsData({ searchParams }: { searchParams: { [key: string]: s
       dateFrom,
       dateTo,
       paymentMode
-    })
+    }),
+    getIsolatedCategory()
   ]);
 
   return (
@@ -52,6 +55,7 @@ async function BookingsData({ searchParams }: { searchParams: { [key: string]: s
       initialDateFrom={dateFrom}
       initialDateTo={dateTo}
       initialPaymentMode={paymentMode}
+      isolatedCategory={isolation.isolatedCategoryId ? isolation : null}
     />
   );
 }

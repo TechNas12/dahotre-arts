@@ -6,6 +6,7 @@ import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 import { logActivity } from "@/lib/logActivity";
 import { searchIndex, deleteDocument, extractForIndex } from "@/lib/opensearch";
 import { indexProductInOpenSearch } from "@/lib/sync-opensearch";
+import { getIsolatedCategoryId } from "@/lib/categoryIsolation";
 import { z } from "zod";
 
 export type ActionState = {
@@ -219,8 +220,11 @@ export async function listProducts(params?: {
       created_by_user:users!created_by(name)
     `, { count: 'exact' });
 
-  if (params?.categoryId && params.categoryId > 0) {
-    query = query.eq("category_id", params.categoryId);
+  const isolatedId = await getIsolatedCategoryId();
+  const effectiveCategoryId = isolatedId || (params?.categoryId && params.categoryId > 0 ? params.categoryId : undefined);
+
+  if (effectiveCategoryId) {
+    query = query.eq("category_id", effectiveCategoryId);
   }
 
   if (params?.prefix) {
@@ -311,8 +315,11 @@ export async function searchProductsAction(params?: {
       created_by_user:users!created_by(name)
     `, { count: 'exact' });
 
-  if (params?.categoryId && params.categoryId > 0) {
-    query = query.eq("category_id", params.categoryId);
+  const isolatedId = await getIsolatedCategoryId();
+  const effectiveCategoryId = isolatedId || (params?.categoryId && params.categoryId > 0 ? params.categoryId : undefined);
+
+  if (effectiveCategoryId) {
+    query = query.eq("category_id", effectiveCategoryId);
   }
 
   if (params?.prefix) {
@@ -417,10 +424,13 @@ export async function createProductAction(
     return { error: result.error.issues[0].message };
   }
 
+  const isolatedId = await getIsolatedCategoryId();
+  const categoryIdToUse = isolatedId || result.data.category_id;
+
   const { data: insertedProduct, error } = await adminClient.from("products").insert({
     product_code: result.data.product_code,
     name: result.data.name,
-    category_id: result.data.category_id,
+    category_id: categoryIdToUse,
     cost_price: result.data.cost_price,
     default_selling_price: result.data.default_selling_price,
     stock_qty: result.data.stock_qty,

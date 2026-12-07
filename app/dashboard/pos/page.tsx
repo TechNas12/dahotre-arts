@@ -3,13 +3,15 @@ export const dynamic = 'force-dynamic';
 import { Suspense } from "react";
 import { listProducts, listCategories } from "@/app/actions/products";
 import { listCustomers } from "@/app/actions/customers";
+import { getIsolatedCategory } from "@/lib/categoryIsolation";
 import POSTerminal from "./POSTerminal";
 
 async function POSData() {
-  const [products, categories, customers] = await Promise.all([
+  const [products, categories, customers, isolation] = await Promise.all([
     listProducts({ limit: 10000 }),
     listCategories(),
     listCustomers({ limit: 10000 }),
+    getIsolatedCategory(),
   ]);
 
   return (
@@ -17,6 +19,7 @@ async function POSData() {
       initialProducts={products.data} 
       categories={categories} 
       initialCustomers={customers.data} 
+      isolatedCategory={isolation.isolatedCategoryId ? isolation : null}
     />
   );
 }

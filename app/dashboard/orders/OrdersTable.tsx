@@ -2,7 +2,7 @@
 
 import { useState, useActionState, useEffect, useMemo, useRef, useCallback, Fragment } from "react";
 import { createPortal } from "react-dom";
-import { Search, ChevronDown, Check, Trash2, Eye, X, ChevronRight, Package, User, CreditCard, Clock, CheckCircle2, AlertCircle, FileDown, Banknote, Filter, Calendar, StickyNote, Edit3 } from "lucide-react";
+import { Search, ChevronDown, Check, Trash2, Eye, X, ChevronRight, Package, User, CreditCard, Clock, CheckCircle2, AlertCircle, FileDown, Banknote, Filter, Calendar, StickyNote, Edit3, Zap } from "lucide-react";
 import { deleteOrdersAction, Order, getOrderDetails, updateOrderStatusAction, addOrderPaymentAction, searchOrdersAction, updateOrderNotesAction } from "@/app/actions/orders";
 import { Product } from "@/app/actions/products";
 import { generateBillPdf } from "@/lib/generateBillPdf";
@@ -203,7 +203,8 @@ export default function OrdersTable({
   initialFulfillment = "ALL",
   initialDateFrom = "",
   initialDateTo = "",
-  products
+  products,
+  isolatedCategory,
 }: { 
   initialOrders: Order[],
   totalCount: number,
@@ -215,6 +216,7 @@ export default function OrdersTable({
   initialDateFrom?: string,
   initialDateTo?: string,
   products?: Product[],
+  isolatedCategory?: { isolatedCategoryId: number | null; categoryName: string | null } | null,
 }) {
   const router = useRouter();
   
@@ -664,6 +666,17 @@ export default function OrdersTable({
       
       {/* ─── HEADER / SEARCH & FILTERS ─── */}
       <div className="p-3.5 sm:p-4 border-b border-[#1F1F1F] flex flex-col gap-3 shrink-0 relative z-20 bg-[#121215]">
+        {isolatedCategory?.isolatedCategoryId && (
+          <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-orange-500/10 border border-orange-500/30 text-xs text-orange-400">
+            <div className="flex items-center gap-2 font-semibold">
+              <Zap className="w-4 h-4 fill-orange-400 shrink-0" />
+              <span>Category Isolation Active: <strong>{isolatedCategory.categoryName}</strong></span>
+            </div>
+            <span className="text-[11px] text-[#A1A1AA] hidden sm:inline">
+              Showing orders containing products from this category only
+            </span>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-3">
           <div className="relative flex-1 min-w-0">
             <SearchInput

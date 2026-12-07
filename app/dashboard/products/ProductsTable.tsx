@@ -5,8 +5,9 @@ import { createPortal } from "react-dom";
 import { 
   Plus, Trash2, Edit2, X, Check, Search, AlertTriangle, 
   Image as ImageIcon, ChevronDown, Filter, Printer, 
-  SlidersHorizontal, Sparkles, Layers, Box, Eye, CheckSquare, Square, RotateCcw
+  SlidersHorizontal, Sparkles, Layers, Box, Eye, CheckSquare, Square, RotateCcw, Zap
 } from "lucide-react";
+import Link from "next/link";
 import { 
   createProductAction, updateProductAction, deleteProductsAction, 
   Product, Category, getNextProductSequence, ProductVariant, searchProductsAction 
@@ -31,7 +32,8 @@ export default function ProductsTable({
   initialPage = 1,
   initialPageSize = 25,
   initialSearch = "",
-  initialCategory
+  initialCategory,
+  isolatedCategory,
 }: {
   initialProducts: Product[];
   categories: Category[];
@@ -40,6 +42,7 @@ export default function ProductsTable({
   initialPageSize?: number;
   initialSearch?: string;
   initialCategory?: number;
+  isolatedCategory?: { isolatedCategoryId: number | null; categoryName: string | null } | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -190,7 +193,10 @@ export default function ProductsTable({
   const [addState, addAction, isAdding] = useActionState(createProductAction, undefined);
   const [updateState, updateAction, isUpdating] = useActionState(updateProductAction, undefined);
 
-  const defaultCategoryId = useMemo(() => categories.find(c => c.name === 'MAKHAR')?.id || categories[0]?.id, [categories]);
+  const defaultCategoryId = useMemo(
+    () => isolatedCategory?.isolatedCategoryId || categories.find((c) => c.name === "MAKHAR")?.id || categories[0]?.id,
+    [categories, isolatedCategory]
+  );
   
   const [formPhotoUrls, setFormPhotoUrls] = useState<string[]>([]);
   const [formCategoryId, setFormCategoryId] = useState<number>(defaultCategoryId);
@@ -365,6 +371,17 @@ export default function ProductsTable({
       
       {/* ─── ACTION & FILTER BAR ─── */}
       <div className="p-3.5 sm:p-4 border-b border-[#1F1F1F] flex flex-col gap-3 relative z-20 bg-[#121215]">
+        {isolatedCategory?.isolatedCategoryId && (
+          <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-orange-500/10 border border-orange-500/30 text-xs text-orange-400">
+            <div className="flex items-center gap-2 font-semibold">
+              <Zap className="w-4 h-4 fill-orange-400 shrink-0" />
+              <span>Category Isolation Active: <strong>{isolatedCategory.categoryName}</strong></span>
+            </div>
+            <span className="text-[11px] text-[#A1A1AA] hidden sm:inline">
+              Catalog and actions are scoped to this category only
+            </span>
+          </div>
+        )}
         
         {/* Top Controls: New Product, Bulk Buttons, Live Indicator */}
         <div className="flex items-center justify-between gap-2.5">
@@ -422,6 +439,29 @@ export default function ProductsTable({
             <LiveBadge isConnected={isConnected} />
           </div>
         </div>
+
+        {/* Category Isolation Banner if Active */}
+        {isolatedCategory?.isolatedCategoryId && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-gradient-to-r from-orange-500/15 via-orange-500/10 to-transparent border border-orange-500/30 rounded-xl text-xs sm:text-sm shadow-[0_0_20px_rgba(249,115,22,0.1)]">
+            <div className="flex items-center gap-2.5">
+              <span className="p-1.5 rounded-lg bg-orange-500/20 text-orange-400 shrink-0">
+                <Zap className="w-4 h-4 fill-orange-400" />
+              </span>
+              <div>
+                <span className="font-bold text-[#FAFAFA]">Category Isolation Active: </span>
+                <span className="text-[#D4D4D8]">
+                  Catalog is locked to <strong className="text-orange-400 underline">{isolatedCategory.categoryName}</strong>. Only products under this category are shown and editable.
+                </span>
+              </div>
+            </div>
+            <Link
+              href="/dashboard/settings?tab=categories"
+              className="text-xs font-semibold text-orange-400 hover:text-orange-300 underline underline-offset-2 shrink-0 self-start sm:self-auto"
+            >
+              Configure in Settings →
+            </Link>
+          </div>
+        )}
 
         {/* Search Bar + Quick Category Chips */}
         <div className="space-y-2.5">

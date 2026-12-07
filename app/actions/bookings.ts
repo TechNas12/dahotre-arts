@@ -4,6 +4,25 @@ import { connection } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { searchIndex } from "@/lib/opensearch";
 import { Order } from "./orders";
+import { getIsolatedCategoryId } from "@/lib/categoryIsolation";
+
+async function getIsolatedBookingOrderIds(adminClient: any, isolatedId: number | null): Promise<number[] | null> {
+  if (!isolatedId) return null;
+  const { data: catProds } = await adminClient
+    .from("products")
+    .select("id")
+    .eq("category_id", isolatedId);
+
+  const prodIds = (catProds || []).map((p: any) => p.id);
+  if (prodIds.length === 0) return [];
+
+  const { data: catItems } = await adminClient
+    .from("order_items")
+    .select("order_id")
+    .in("product_id", prodIds);
+
+  return Array.from(new Set((catItems || []).map((oi: any) => oi.order_id)));
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -50,6 +69,71 @@ export async function getBookingsKpiSummary(): Promise<BookingsKpiSummary> {
     await connection();
   } catch {}
   const adminClient = createAdminClient();
+  const isolatedId = await getIsolatedCategoryId();
+
+  if (isolatedId) {
+    const isolatedOrderIds = await getIsolatedBookingOrderIds(adminClient, isolatedId);
+    if (!isolatedOrderIds || isolatedOrderIds.length === 0) {
+      return {
+        totalBookings: 0,
+        pendingCount: 0,
+        completedCount: 0,
+        cancelledCount: 0,
+        totalValue: 0,
+        totalPaid: 0,
+        totalDue: 0,
+      };
+    }
+
+    const allBookings = await fetchCompleteBookingsList(adminClient, {
+      matchedIds: isolatedOrderIds,
+    });
+
+    const { count: cancelledCount } = await adminClient
+      .from("orders")
+      .select("id", { count: "exact", head: true })
+      .in("id", isolatedOrderIds)
+      .eq("status", "CANCELLED")
+      .neq("sale_type", "WHOLESALE");
+
+    const { data: catProds } = await adminClient
+      .from("products")
+      .select("id")
+      .eq("category_id", isolatedId);
+    const catProdSet = new Set((catProds || []).map((p: any) => p.id));
+
+    let totalValue = 0;
+    let totalPaid = 0;
+    let pendingCount = 0;
+    let completedCount = 0;
+
+    allBookings.forEach((b) => {
+      const orderItemsSubtotal = (b.items || [])
+        .filter((it: any) => catProdSet.has(it.product?.id || it.product_id))
+        .reduce((sum: number, it: any) => sum + (Number(it.subtotal) || 0), 0);
+
+      const val = orderItemsSubtotal > 0 ? orderItemsSubtotal : (b.total_amount || 0);
+      totalValue += val;
+
+      const paid = (b.payments || []).reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0);
+      totalPaid += paid;
+
+      if (b.status === "PENDING") pendingCount++;
+      else if (b.status === "COMPLETED") completedCount++;
+    });
+
+    const totalDue = Math.max(0, totalValue - totalPaid);
+
+    return {
+      totalBookings: allBookings.length,
+      pendingCount,
+      completedCount,
+      cancelledCount: cancelledCount || 0,
+      totalValue,
+      totalPaid,
+      totalDue,
+    };
+  }
 
   const { data, error } = await adminClient.rpc("get_bookings_kpi_summary");
 
@@ -88,6 +172,7 @@ export async function listBookedProducts(): Promise<BookedProductSummary[]> {
     await connection();
   } catch {}
   const adminClient = createAdminClient();
+  const isolatedId = await getIsolatedCategoryId();
 
   const { data, error } = await adminClient.rpc("get_booked_products_summary");
 
@@ -97,7 +182,17 @@ export async function listBookedProducts(): Promise<BookedProductSummary[]> {
   }
 
   // RPC returns a JSON array — map both camelCase and snake_case safely
-  const rows = (Array.isArray(data) ? data : []) as any[];
+  let rows = (Array.isArray(data) ? data : []) as any[];
+
+  // If category isolation is active, filter rows to only products in the isolated category
+  if (isolatedId) {
+    const { data: catProds } = await adminClient
+      .from("products")
+      .select("id")
+      .eq("category_id", isolatedId);
+    const catProdSet = new Set((catProds || []).map((p: any) => p.id));
+    rows = rows.filter((r: any) => catProdSet.has(Number(r.productId ?? r.product_id)));
+  }
 
   // Collect unique productIds to fetch product photo_urls in batch
   const productIds = Array.from(
@@ -320,6 +415,13 @@ export async function searchBookingsAction(params: {
   const searchStr = (params.search || "").trim();
   const prefixStr = (params.prefix || "").trim().toUpperCase();
 
+  const isolatedId = await getIsolatedCategoryId();
+  const isolatedOrderIds = await getIsolatedBookingOrderIds(adminClient, isolatedId);
+
+  if (isolatedOrderIds !== null && isolatedOrderIds.length === 0) {
+    return { data: [], totalCount: 0 };
+  }
+
   // ── Robust Search & Prefix Filter Path ──
   if (searchStr || prefixStr) {
     let matchedIds: number[] | null = null;
@@ -348,6 +450,18 @@ export async function searchBookingsAction(params: {
       }
     }
 
+    if (isolatedOrderIds !== null) {
+      const isoSet = new Set(isolatedOrderIds);
+      if (matchedIds === null) {
+        matchedIds = isolatedOrderIds;
+      } else {
+        matchedIds = matchedIds.filter((id) => isoSet.has(id));
+      }
+      if (matchedIds.length === 0) {
+        return { data: [], totalCount: 0 };
+      }
+    }
+
     if (matchedIds !== null) {
       const lookupRes = await queryAndFilterMatchedBookings(adminClient, matchedIds, params);
       if (lookupRes.error) {
@@ -359,6 +473,19 @@ export async function searchBookingsAction(params: {
 
       return { data: paged, totalCount };
     }
+  }
+
+  // If no search query or prefix, but category isolation is active:
+  if (isolatedOrderIds !== null) {
+    const lookupRes = await queryAndFilterMatchedBookings(adminClient, isolatedOrderIds, params);
+    if (lookupRes.error) {
+      return { data: [], totalCount: 0 };
+    }
+
+    const totalCount = lookupRes.data.length;
+    const paged = lookupRes.data.slice(offset, offset + pageSize);
+
+    return { data: paged, totalCount };
   }
 
   // ── Standard path when no search query or prefix: call search_bookings RPC ──
@@ -628,6 +755,25 @@ export async function fetchBookingsForPrintAction(params: {
         if (matchedIds.length === 0) {
           return { orders: [] };
         }
+      }
+    }
+
+    const isolatedId = await getIsolatedCategoryId();
+    const isolatedOrderIds = await getIsolatedBookingOrderIds(adminClient, isolatedId);
+
+    if (isolatedOrderIds !== null && isolatedOrderIds.length === 0) {
+      return { orders: [] };
+    }
+
+    if (isolatedOrderIds !== null) {
+      const isoSet = new Set(isolatedOrderIds);
+      if (matchedIds === null) {
+        matchedIds = isolatedOrderIds;
+      } else {
+        matchedIds = matchedIds.filter((id) => isoSet.has(id));
+      }
+      if (matchedIds.length === 0) {
+        return { orders: [] };
       }
     }
 
